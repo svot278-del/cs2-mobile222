@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>CS2 Mobile Skins Update</title>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #000; font-family: 'Segoe UI', sans-serif; user-select: none; touch-action: none; }
+        #crosshair { position: absolute; top: 50%; left: 50%; width: 6px; height: 6px; background: #00ff00; border: 1px solid #000; border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; z-index: 10; }
+        #hud { position: absolute; bottom: 20px; left: 20px; color: #de9b35; font-size: 16px; font-weight: bold; background: rgba(0,0,0,0.6); padding: 10px 15px; border-radius: 5px; pointer-events: none; z-index: 10; line-height: 1.5; }
+        #team-status { position: absolute; top: 15px; left: 50%; transform: translateX(-50%); color: #fff; font-size: 18px; font-weight: bold; background: rgba(0,0,0,0.6); padding: 8px 20px; border-radius: 5px; pointer-events: none; z-index: 10; }
+        #team-status .ct { color: #4b69ff; }
+        #team-status .t { color: #ade55c; }
+        #radar { position: absolute; top: 15px; left: 15px; width: 90px; height: 90px; background: rgba(0, 30, 0, 0.5); border: 2px solid #de9b35; border-radius: 50%; z-index: 10; overflow: hidden; }
+
+        .mobile-btn { position: absolute; background: rgba(222, 155, 53, 0.5); border: 2px solid #de9b35; color: white; font-weight: bold; border-radius: 50%; display: flex; align-items: center; justify-content: center; user-select: none; z-index: 15; }
+        .mobile-btn:active { background: rgba(222, 155, 53, 0.8); transform: scale(0.95); }
+        #btn-shoot { bottom: 30px; right: 30px; width: 85px; height: 85px; font-size: 16px; }
+        #btn-reload { bottom: 130px; right: 30px; width: 60px; height: 60px; font-size: 12px; background: rgba(0,0,0,0.5); }
+        #btn-shop { bottom: 30px; right: 135px; width: 60px; height: 60px; font-size: 12px; background: rgba(0,0,0,0.5); }
+
+        #joystick-zone { position: absolute; bottom: 0; left: 0; width: 50%; height: 60%; z-index: 14; }
+        #buy-menu { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: rgba(20, 25, 20, 0.98); border: 3px solid #de9b35; padding: 15px; color: #fff; display: none; z-index: 25; text-align: center; border-radius: 10px; width: 85%; max-width: 280px; }
+        .buy-btn { display: flex; justify-content: space-between; width: 100%; padding: 12px; margin: 8px 0; background: #1a2016; border: 1px solid #de9b35; color: #fff; font-weight: bold; font-size: 14px; border-radius: 4px; }
+        #game-over { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.95); color: #fff; display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 30; display: none; text-align: center; }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/nipplejs/0.9.0/nipplejs.min.js"></script>
+</head>
+<body>
+
+    <div id="crosshair"></div>
+    <canvas id="radar"></canvas>
+    <div id="hud">HP: 100 | Гроші: $800<br>Зброя: Desert Eagle<br>Патрони: 7 / 35</div>
+    
+    <div id="team-status">
+        <span class="ct">КТ: <span id="count-ct">5</span></span> 
+        <span style="color:#aaa;">v</span> 
+        <span class="t">Т: <span id="count-t">5</span></span>
+    </div>
+
+    <div id="joystick-zone"></div>
+    <div id="btn-shoot" class="mobile-btn">Вогонь</div>
+    <div id="btn-reload" class="mobile-btn">RELOAD</div>
+    <div id="btn-shop" class="mobile-btn">B (Shop)</div>
+
+    <div id="buy-menu">
+        <h3>МАГАЗИН (Гроші: <span id="shop-money">$800</span>)</h3>
+        <button class="buy-btn" onclick="buyWeapon('Desert Eagle')"><span>Desert Eagle | Asiimov</span><span>$500</span></button>
+        <button class="buy-btn" onclick="buyWeapon('AK-47')"><span>AK-47 | Case Hardened</span><span>$2700</span></button>
+        <button class="buy-btn" onclick="buyWeapon('M4A4')"><span>M4A4 | Howl</span><span>$3100</span></button>
+        <button class="buy-btn" onclick="buyWeapon('AWP')"><span>AWP | Fade</span><span>$4750</span></button>
+        <button class="buy-btn" style="background:#444; justify-content:center;" onclick="toggleBuyMenu()">Закрити</button>
+    </div>
+
+    <div id="game-over">
+        <h1 id="win-title">РАУНД ЗАВЕРШЕНО</h1>
+        <button style="padding: 12px 25px; font-size: 18px; background: #de9b35; border: none; font-weight: bold; border-radius: 5px;" onclick="location.reload()">Наступний раунд</button>
+    </div>
+
+    <script>
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        let audioCtx = null;
+        function initAudio() { if (!audioCtx) audioCtx = new AudioCtx(); }
+        function playSound(freq, duration, type='sawtooth') {
+            if (!audioCtx) return;
+            const osc = audioCtx.createOscillator(); const gain = audioCtx.createGain();
+            osc.connect(gain); gain.connect(audioCtx.destination); osc.type = type;
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            gain.gain.setValueAtTime(0.15, audioCtx.currentTime); gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+            osc.start(); osc.stop(audioCtx.currentTime + duration);
+        }
+
+        let scene, camera, renderer, clock;
+        let moveX = 0, moveZ = 0, moveSpeed = 0.14, playerRadius = 0.9, playerHp = 100, playerMoney = 800;
+        let yaw = 0, pitch = 0;
+        let walls = [], bots = [], weaponMesh, playerBB = new THREE.Box3();
+        
+        const weaponStats = {
+            'Desert Eagle': { price: 500, clip: 7, maxAmmo: 35, damage: 50, spread: 0.015 },
+            'AK-47': { price: 2700, clip: 30, maxAmmo: 90, damage: 35, spread: 0.035 },
+            'M4A4': { price: 3100, clip: 30, maxAmmo: 90, damage: 30, spread: 0.025 },
+            'AWP': { price: 4750, clip: 10, maxAmmo: 30, damage: 100, spread: 0.002 }
+        };
+        let currentWeapon = 'Desert Eagle';
+        let clipAmmo = weaponStats[currentWeapon].clip;
+        let reserveAmmo = weaponStats[currentWeapon].maxAmmo;
+        let isReloading = false, lastShootTime = 0;
+
+        let touchStartId = null, lastTouchX = 0, lastTouchY = 0;
+        let radarCanvas, radarCtx;
+
+        init();
+        animate();
+
+        function init() {
+            scene = new THREE.Scene(); scene.background = new THREE.Color(0xd6c4ae);
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 500);
+            camera.position.set(0, 1.7, 40);
+            clock = new THREE.Clock();
+
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.85); scene.add(ambientLight);
+            const sunLight = new THREE.DirectionalLight(0xfffaed, 0.7); sunLight.position.set(30, 60, 20); scene.add(sunLight);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            document.body.appendChild(renderer.domElement);
+
+            radarCanvas = document.getElementById('radar');
+            radarCtx = radarCanvas.getContext('2d');
+            radarCanvas.width = 90; radarCanvas.height = 90;
+
+            buildMap(); createWeapon(); spawnTeams(); updateHUD();
+
+            window.addEventListener('touchstart', onTouchStart, {passive: false});
+            window.addEventListener('touchmove', onTouchMove, {passive: false});
+            window.addEventListener('touchend', onTouchEnd);
+
+            document.getElementById('btn-shoot').addEventListener('touchstart', (e) => { e.preventDefault(); shoot(); });
+            document.getElementById('btn-reload').addEventListener('touchstart', (e) => { e.preventDefault(); reload(); });
+            document.getElementById('btn-shop').addEventListener('touchstart', (e) => { e.preventDefault(); toggleBuyMenu(); });
+
+            initJoystick();
+            window.addEventListener('resize', onWindowResize);
+        }
+
+        function initJoystick() {
+            const manager = nipplejs.create({ zone: document.getElementById('joystick-zone'), mode: 'static', position: { left: '70px', bottom: '70px' }, color: 'orange', size: 90 });
+            manager.on('move', (evt, data) => { if (data.vector) { moveX = data.vector.x; moveZ = data.vector.y; } });
+            manager.on('end', () => { moveX = 0; moveZ = 0; });
+        }
+
+        function onTouchStart(e) {
+            initAudio();
+            for (let i = 0; i < e.changedTouches.length; i++) {
+                let t = e.changedTouches[i];
+                if (t.clientX > window.innerWidth / 2 && touchStartId === null) {
+                    touchStartId = t.identifier; lastTouchX = t.clientX; lastTouchY = t.clientY;
+                }
+            }
+        }
+
+        function onTouchMove(e) {
+            for (let i = 0; i < e.touches.length; i++) {
+                let t = e.touches[i];
+                if (t.identifier === touchStartId) {
+                    yaw -= (t.clientX - lastTouchX) * 0.006;
+                    pitch -= (t.clientY - lastTouchY) * 0.006;
+                    pitch = Math.max(-Math.PI / 2.3, Math.min(Math.PI / 2.3, pitch));
+                    lastTouchX = t.clientX; lastTouchY = t.clientY;
+                }
+            }
+        }
+        function onTouchEnd(e) { for (let i = 0; i < e.changedTouches.length; i++) { if (e.changedTouches[i].identifier === touchStartId) touchStartId = null; } }
+
+        function buildMap() {
+            const ground = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), new THREE.MeshLambertMaterial({ color: 0xccb596 }));
+            ground.rotation.x = -Math.PI / 2; scene.add(ground);
+            function addW(x, z, w, d) {
+                const m = new THREE.Mesh(new THREE.BoxGeometry(w, 5, d), new THREE.MeshLambertMaterial({ color: 0xd9c5aa }));
+                m.position.set(x, 2.5, z); scene.add(m); m.geometry.computeBoundingBox(); walls.push(m);
+            }
+            addW(0, -55, 110, 4); addW(0, 55, 110, 4); addW(-55, 0, 4, 110); addW(55, 0, 4, 110);
+            addW(-10, 10, 6, 40); addW(20, -15, 40, 6);
+        }
+
+        // --- МОДУЛЬ СКЛАДНИХ 3D МОДЕЛЕЙ ЗБРОЇ (СКІНИ) ---
+        function createWeapon() {
+            if(weaponMesh) scene.remove(weaponMesh);
+            weaponMesh = new THREE.Group();
+
+            const matBlack = new THREE.MeshLambertMaterial({color: 0x151515});
+            const matGrey = new THREE.MeshLambertMaterial({color: 0x555555});
+            const matOrange = new THREE.MeshLambertMaterial({color: 0xff6600});
+            const matWhite = new THREE.MeshLambertMaterial({color: 0xeeeeee});
+            const matWood = new THREE.MeshLambertMaterial({color: 0x8a4f2a});
+            const matGoldBlue = new THREE.MeshLambertMaterial({color: 0x2b567a}); // Кастомізований загартований метал
+            const matRed = new THREE.MeshLambertMaterial({color: 0x990000});
+            const matFade = new THREE.MeshStandardMaterial({color: 0xda44d4, roughness: 0.2, metalness: 0.8}); // Рожево-хромовий градієнт
+
+            if (currentWeapon === 'Desert Eagle') {
+                // Скін "Asiimov"
+                const body = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.06, 0.18), matWhite);
+                const topBolt = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.02, 0.16), matBlack);
+                topBolt.position.set(0, 0.03, -0.01);
+                const orangeLine = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.01, 0.1), matOrange);
+                orangeLine.position.set(0, 0.01, -0.02);
+                const handle = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.09, 0.05), matBlack);
+                handle.position.set(0, -0.05, 0.04);
+                handle.rotation.x = 0.2;
+                const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.12), matGrey);
+                barrel.rotation.x = Math.PI/2; barrel.position.set(0, 0.02, -0.12);
+
+                weaponMesh.add(body, topBolt, orangeLine, handle, barrel);
+
+            } else if (currentWeapon === 'AK-47') {
+                // Скін "Case Hardened" + дерево
+                const receiver = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.06, 0.25), matGoldBlue);
+                const mag = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.12, 0.06), matBlack);
+                mag.position.set(0, -0.07, -0.05); mag.rotation.x = -0.2;
+                const handguard = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.04, 0.15), matWood);
+                handguard.position.set(0, -0.01, -0.18);
+                const stock = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.07, 0.18), matWood);
+                stock.position.set(0, -0.02, 0.18); stock.rotation.x = 0.05;
+                const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.22), matGrey);
+                barrel.rotation.x = Math.PI/2; barrel.position.set(0, 0.01, -0.3);
+                const gasTube = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.13), matGoldBlue);
+                gasTube.rotation.x = Math.PI/2; gasTube.position.set(0, 0.025, -0.2);
+
+                weaponMesh.add(receiver, mag, handguard, stock, barrel, gasTube);
+
+            } else if (currentWeapon === 'M4A4') {
+                // Скін "Howl" (Вугільний, криваво-червоний)
+                const body = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.07, 0.26), matBlack);
+                const handguard = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.05, 0.16), matRed);
+                handguard.position.set(0, 0, -0.18);
+                const mag = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.1, 0.05), matBlack);
+                mag.position.set(0, -0.07, -0.04);
+                const stock = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.08, 0.16), matRed);
+                stock.position.set(0, -0.01, 0.18);
+                const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.18), matBlack);
+                barrel.rotation.x = Math.PI/2; barrel.position.set(0, 0.01, -0.32);
+                const sight = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.02, 0.18), matBlack);
+                sight.position.set(0, 0.045, 0);
+
+                weaponMesh.add(body, handguard, mag, stock, barrel, sight);
+
+            } else if (currentWeapon === 'AWP') {
+                // Скін "Fade" (Рожевий хром, масивний приціл)
+                const body = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.08, 0.42), matFade);
+                const stock = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.1, 0.24), matFade);
+                stock.position.set(0, -0.03, 0.3);
+                const scope = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.24), matBlack);
+                scope.rotation.x = Math.PI/2; scope.position.set(0, 0.06, -0.02);
+                const scopeHolder = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.03, 0.1), matBlack);
+                scopeHolder.position.set(0, 0.04, -0.02);
+                const longBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.007, 0.5), matBlack);
+                longBarrel.rotation.x = Math.PI/2; longBarrel.position.set(0, 0.015, -0.42);
+                const mag = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.06, 0.08), matBlack);
+                mag.position.set(0, -0.06, -0.05);
+
+                weaponMesh.add(body, stock, scope, scopeHolder, longBarrel, mag);
+            }
+
+            scene.add(weaponMesh);
+        }
+
+        function spawnTeams() {
+            for(let i=1; i<=4; i++) spawnBot(Math.random()*10 - 5, 25 + Math.random()*5, 'CT');
+            for(let i=1; i<=5; i++) spawnBot(Math.random()*14 - 7, -30 - Math.random()*5, 'T');
+        }
+
+        function spawnBot(x, z, team) {
+            const bot = new THREE.Group();
+            const body = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 1.6, 6), new THREE.MeshLambertMaterial({ color: team==='CT'?0x4b69ff:0xde2a2a }));
+            body.position.y = 0.8; bot.add(body);
+            bot.position.set(x, 0, z);
+            bot.userData = { team: team, hp: 100, dirX: (Math.random()-0.5)*0.07, dirZ: (Math.random()-0.5)*0.07, lastShot: 0 };
+            scene.add(bot); bots.push(bot);
+        }
+
+        function shoot() {
+            if (isReloading || clipAmmo <= 0) { playSound(300, 0.05, 'sine'); return; }
+            const now = performance.now();
+            if (now - lastShootTime < 140) return;
+            lastShootTime = now;
+
+            clipAmmo--;
+            playSound(currentWeapon==='AWP'?90:150, currentWeapon==='AWP'?0.3:0.08, 'sawtooth');
+            updateHUD();
+
+            // Сортування візуальної віддачі пушки
+            weaponMesh.position.z += currentWeapon==='AWP'?0.12:0.04; 
+            setTimeout(() => weaponMesh.position.z -= currentWeapon==='AWP'?0.12:0.04, 60);
+
+            const spread = weaponStats[currentWeapon].spread;
+            const rX = (Math.random() - 0.5) * spread;
+            const rY = (Math.random() - 0.5) * spread;
+
+            const raycaster = new THREE.Raycaster();
+            raycaster.setFromCamera(new THREE.Vector2(rX, rY), camera);
+            const enemies = bots.filter(b => b.userData.team === 'T' && b.userData.hp > 0).map(b => b.children[0]);
+            
+            const intersects = raycaster.intersectObjects(enemies);
+            if (intersects.length > 0) {
+                const hitBot = intersects[0].object.parent;
+                hitBot.userData.hp -= weaponStats[currentWeapon].damage;
+                playSound(180, 0.04, 'sine');
+                if(hitBot.userData.hp <= 0) {
+                    hitBot.rotation.z = Math.PI/2; hitBot.position.y = 0.1;
+                    playerMoney += 300; updateHUD(); updateAliveCount();
+                }
+            }
+        }
+
+        function reload() {
+            if (isReloading || clipAmmo === weaponStats[currentWeapon].clip || reserveAmmo <= 0) return;
+            isReloading = true;
+            document.getElementById('hud').innerHTML = "ПЕРЕЗАЛЯДКА...";
+            setTimeout(() => {
+                const needed = weaponStats[currentWeapon].clip - clipAmmo;
+                const toLoad = Math.min(needed, reserveAmmo);
+                clipAmmo += toLoad; reserveAmmo -= toLoad;
+                isReloading = false; updateHUD();
+            }, 1500);
+        }
+
+        function toggleBuyMenu() {
+            const m = document.getElementById('buy-menu');
+            document.getElementById('shop-money').innerText = `$${playerMoney}`;
+            m.style.display = (m.style.display === 'block') ? 'none' : 'block';
+        }
+
+        function buyWeapon(name) {
+            const cost = weaponStats[name].price;
+            if (playerMoney >= cost) {
+                playerMoney -= cost; currentWeapon = name;
+                clipAmmo = weaponStats[name].clip; reserveAmmo = weaponStats[name].maxAmmo;
+                createWeapon(); // Оновлення модельки зброї на екрані!
+                toggleBuyMenu(); updateHUD();
+            } else { alert("Недостатньо грошей!"); }
+        }
+
+        function updateHUD() {
+            document.getElementById('hud').innerHTML = `HP: ${playerHp} | Гроші: $${playerMoney}<br>Зброя: ${currentWeapon}<br>Патрони: ${clipAmmo} / ${reserveAmmo}`;
+        }
+
+        function updateAliveCount() {
+            const t = bots.filter(b => b.userData.team === 'T' && b.userData.hp > 0).length;
+            const ct = bots.filter(b => b.userData.team === 'CT' && b.userData.hp > 0).length + (playerHp > 0 ? 1 : 0);
+            document.getElementById('count-t').innerText = t;
+            document.getElementById('count-ct').innerText = ct;
+            if (t === 0 || ct === 0) document.getElementById('game-over').style.display = 'flex';
+        }
+
+        function drawRadar() {
+            radarCtx.clearRect(0,0,90,90);
+            radarCtx.fillStyle = 'rgba(0,40,0,0.6)'; radarCtx.fillRect(0,0,90,90);
+            const cx = 45, cz = 45;
+            radarCtx.fillStyle = '#00ff00'; radarCtx.fillRect(cx-2, cz-2, 4, 4);
+
+            bots.forEach(bot => {
+                if (bot.userData.hp <= 0) return;
+                let dx = (bot.position.x - camera.position.x) * 1.2;
+                let dz = (bot.position.z - camera.position.z) * 1.2;
+                if (Math.abs(dx) < 45 && Math.abs(dz) < 45) {
+                    radarCtx.fillStyle = bot.userData.team === 'CT' ? '#4b69ff' : '#ff0000';
+                    radarCtx.beginPath(); radarCtx.arc(cx + dx, cz + dz, 2, 0, Math.PI*2); radarCtx.fill();
+                }
+            });
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const target = new THREE.Vector3();
+            target.x = camera.position.x + Math.sin(yaw) * Math.cos(pitch);
+            target.y = camera.position.y + Math.sin(pitch);
+            target.z = camera.position.z + Math.cos(yaw) * Math.cos(pitch);
+            camera.lookAt(target);
+
+            // Тонке центрування зброї на екрані (враховуючи складну блочну будову)
+            if (weaponMesh) {
+                weaponMesh.position.copy(camera.position); weaponMesh.rotation.copy(camera.rotation);
+                // Трохи зміщуємо в правий кут під руку
+                weaponMesh.translateX(0.12); weaponMesh.translateY(-0.12); weaponMesh.translateZ(-0.28);
+            }
+
+            if (playerHp > 0 && (moveX !== 0 || moveZ !== 0)) {
+                let oldPos = camera.position.clone();
+                let fx = Math.sin(yaw), fz = Math.cos(yaw);
+                let rx = Math.sin(yaw - Math.PI/2), rz = Math.cos(yaw - Math.PI/2);
+                camera.position.x += (fx * moveZ + rx * moveX) * moveSpeed;
+                camera.position.z += (fz * moveZ + rz * moveX) * moveSpeed;
+
+                playerBB.setFromCenterAndSize(camera.position, new THREE.Vector3(playerRadius, 1.8, playerRadius));
+                for (let i = 0; i < walls.length; i++) {
+                    if (playerBB.intersectsBox(new THREE.Box3().setFromObject(walls[i]))) { camera.position.copy(oldPos); break; }
+                }
+            }
+
+            const now = performance.now();
+            bots.forEach(bot => {
+                if (bot.userData.hp <= 0) return;
+                bot.position.x += bot.userData.dirX; bot.position.z += bot.userData.dirZ;
+                if (Math.random() < 0.02) { bot.userData.dirX = (Math.random()-0.5)*0.08; bot.userData.dirZ = (Math.random()-0.5)*0.08; }
+
+                if (bot.userData.team === 'T' && playerHp > 0 && bot.position.distanceTo(camera.position) < 22) {
+                    bot.lookAt(camera.position.x, bot.position.y, camera.position.z);
+                    if (now - bot.userData.lastShot > 650) {
+                        bot.userData.lastShot = now; playSound(130, 0.06); playerHp -= 4; updateHUD(); if(playerHp<=0) updateAliveCount();
+                    }
+                }
+            });
+
+            drawRadar();
+            renderer.render(scene, camera);
+        }
+        function onWindowResize() { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); }
+    </script>
+</body>
+</html>
